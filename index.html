@@ -314,7 +314,7 @@ function home(){
     return '<button class="chap" data-ch="'+x.gi+'"><div class="t">'+esc(g.c)+'</div><div class="m"><span>'+n+' 題</span><span>'+(gr+rr?'答對 '+gr+'・答錯 '+rr:'還沒開始')+'</span></div><div class="meter"><i style="width:'+gr/n*100+'%;background:var(--ok)"></i><i style="width:'+rr/n*100+'%;background:var(--bad)"></i></div></button>'}).join('');
   app.innerHTML='<header class="hero"><div class="wrap"><h1>考古題刷題本</h1><p>'+(info.name?esc(info.name)+' 你好':'')+(info.exp?'・使用期限到 '+esc(info.exp):'')+'</p>'+
   '<div class="stats"><div class="stat"><b>'+done+'</b><span>已作答 / '+ks.length+'</span></div><div class="stat"><b>'+(done?Math.round(ok/done*100)+'%':'—')+'</b><span>答對率</span></div><div class="stat"><b>'+wn+'</b><span>錯題本</span></div></div></div></header>'+
-  '<div class="wrap"><p class="lbl">① 選擇科目</p><div class="pick">'+SUBJ.map(function(u){var n=ALL.filter(function(x){return BANK[x.g].u===u}).length;return '<button class="pk" data-u="'+esc(u)+'" aria-pressed="'+(u===st.u)+'"><b>'+esc(u)+'</b><small>'+n+' 題</small></button>'}).join('')+'</div><p class="lbl">② 練習方式</p><div class="quick" style="margin-top:8px"><button class="qbtn" id="bWrong">錯題本<small>'+wn+' 題</small></button><button class="qbtn" id="bRand">模擬考<small>'+(isFin()?'100 題・各半':'隨機 50 題')+'</small></button><button class="qbtn" id="bFind">搜尋題目<small>關鍵字</small></button></div>'+
+  '<div class="wrap"><p class="lbl">① 選擇科目</p><div class="pick">'+SUBJ.map(function(u){var n=ALL.filter(function(x){return BANK[x.g].u===u}).length;return '<button class="pk" data-u="'+esc(u)+'" aria-pressed="'+(u===st.u)+'"><b>'+esc(u)+'</b><small>'+n+' 題</small></button>'}).join('')+'</div><p class="lbl">② 練習方式</p><div class="quick" style="margin-top:8px"><button class="qbtn" id="bWrong">錯題本<small>'+wn+' 題</small></button><button class="qbtn" id="bRand">模擬考<small>'+(isFin()?'100 題・各半':esc(cur)+' 50 題')+'</small></button><button class="qbtn" id="bFind">搜尋題目<small>關鍵字</small></button></div>'+
   '<p class="lbl">③ 依篇章練習</p><div class="tabs" role="tablist" style="margin-top:8px">'+ps.map(function(p){return '<button class="tab" role="tab" aria-selected="'+(p===cur)+'" data-tab="'+esc(p)+'">'+esc(p)+'</button>'}).join('')+'</div>'+chaps+
   '<p class="note">登入帳號：'+esc(EMAIL)+'。作答紀錄會跟著帳號走，換手機登入一樣看得到。</p>'+(IS_ADMIN?'<button class="gbtn" id="bAdmin">管理名單</button>':'')+'<button class="gbtn ghost" id="bOut">登出</button></div>';
   each('[data-u]',function(b){b.onclick=function(){st.u=b.getAttribute('data-u');save();home()}});
@@ -323,7 +323,7 @@ function home(){
   byId('bWrong').onclick=function(){var w=subjKeys().filter(function(k){return st.w[k]});if(!w.length){toast('錯題本目前是空的，先去練習吧！');return}start(w,'錯題本・'+st.u,'wrong',true)};
   byId('bRand').onclick=function(){
     if(isFin()){var out=[];parts().forEach(function(p){out=out.concat(shuffle(ALL.filter(function(x){var g=BANK[x.g];return g.u===st.u&&g.s===p}).map(function(x){return x.k})).slice(0,50))});start(out,'模擬考 100 題','rand',true)}
-    else start(shuffle(subjKeys()).slice(0,50),'模擬考 50 題','rand',true)};
+    else{var cp=st.tab[st.u]||parts()[0];start(shuffle(ALL.filter(function(x){var g=BANK[x.g];return g.u===st.u&&g.s===cp}).map(function(x){return x.k})).slice(0,50),'模擬考・'+cp+' 50 題','rand',true)}};
   byId('bFind').onclick=function(){search('')};
   if(IS_ADMIN)byId('bAdmin').onclick=adminView;
   byId('bOut').onclick=function(){auth.signOut()};
