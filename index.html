@@ -314,7 +314,7 @@ function home(){
     return '<button class="chap" data-ch="'+x.gi+'"><div class="t">'+esc(g.c)+'</div><div class="m"><span>'+n+' 題</span><span>'+(gr+rr?'答對 '+gr+'・答錯 '+rr:'還沒開始')+'</span></div><div class="meter"><i style="width:'+gr/n*100+'%;background:var(--ok)"></i><i style="width:'+rr/n*100+'%;background:var(--bad)"></i></div></button>'}).join('');
   app.innerHTML='<header class="hero"><div class="wrap"><h1>考古題刷題本</h1><p>'+(info.name?esc(info.name)+' 你好':'')+(info.exp?'・使用期限到 '+esc(info.exp):'')+'</p>'+
   '<div class="stats"><div class="stat"><b>'+done+'</b><span>已作答 / '+ks.length+'</span></div><div class="stat"><b>'+(done?Math.round(ok/done*100)+'%':'—')+'</b><span>答對率</span></div><div class="stat"><b>'+wn+'</b><span>錯題本</span></div></div></div></header>'+
-  '<div class="wrap"><p class="lbl">① 選擇科目</p><div class="pick">'+SUBJ.map(function(u){var n=ALL.filter(function(x){return BANK[x.g].u===u}).length;return '<button class="pk" data-u="'+esc(u)+'" aria-pressed="'+(u===st.u)+'"><b>'+esc(u)+'</b><small>'+n+' 題</small></button>'}).join('')+'</div><p class="lbl">② 練習方式</p><div class="quick" style="margin-top:8px"><button class="qbtn" id="bWrong">錯題本<small>'+wn+' 題</small></button><button class="qbtn" id="bRand">模擬考<small>'+(isFin()?'100 題・各半':esc(cur)+' 50 題')+'</small></button><button class="qbtn" id="bFind">搜尋題目<small>關鍵字</small></button></div>'+
+  '<div class="wrap"><p class="lbl">① 選擇科目</p><div class="pick">'+SUBJ.map(function(u){var n=ALL.filter(function(x){return BANK[x.g].u===u}).length;return '<button class="pk" data-u="'+esc(u)+'" aria-pressed="'+(u===st.u)+'"><b>'+esc(u)+'</b><small>'+n+' 題</small></button>'}).join('')+'</div><p class="lbl">② 練習方式</p><div class="quick" style="margin-top:8px"><button class="qbtn" id="bWrong">錯題本<small>'+wn+' 題</small></button><button class="qbtn" id="bRand">模擬考<small>'+(mockOpen(mockKey())?'未完成・可接續':(isFin()?'100 題・各半':esc(cur)+' '+mockSize(cur)+' 題'))+'</small></button><button class="qbtn" id="bFind">搜尋題目<small>關鍵字</small></button></div>'+
   '<p class="lbl">③ 依篇章練習</p><div class="tabs" role="tablist" style="margin-top:8px">'+ps.map(function(p){return '<button class="tab" role="tab" aria-selected="'+(p===cur)+'" data-tab="'+esc(p)+'">'+esc(p)+'</button>'}).join('')+'</div>'+chaps+
   '<p class="note">登入帳號：'+esc(EMAIL)+'。作答紀錄會跟著帳號走，換手機登入一樣看得到。</p>'+(IS_ADMIN?'<button class="gbtn" id="bAdmin">管理名單</button>':'')+'<button class="gbtn ghost" id="bOut">登出</button></div>';
   each('[data-u]',function(b){b.onclick=function(){st.u=b.getAttribute('data-u');save();home()}});
@@ -322,8 +322,14 @@ function home(){
   each('[data-ch]',function(b){b.onclick=function(){var g=BANK[+b.getAttribute('data-ch')];start(g.q.map(function(q){return g.s+'|'+q[0]}),g.s+'・'+g.c,'ch'+b.getAttribute('data-ch'))}});
   byId('bWrong').onclick=function(){var w=subjKeys().filter(function(k){return st.w[k]});if(!w.length){toast('錯題本目前是空的，先去練習吧！');return}start(w,'錯題本・'+st.u,'wrong',true)};
   byId('bRand').onclick=function(){
-    if(isFin()){var out=[];parts().forEach(function(p){out=out.concat(shuffle(ALL.filter(function(x){var g=BANK[x.g];return g.u===st.u&&g.s===p}).map(function(x){return x.k})).slice(0,50))});start(out,'模擬考 100 題','rand',true)}
-    else{var cp=st.tab[st.u]||parts()[0];start(shuffle(ALL.filter(function(x){var g=BANK[x.g];return g.u===st.u&&g.s===cp}).map(function(x){return x.k})).slice(0,50),'模擬考・'+cp+' 50 題','rand',true)}};
+    var key=mockKey(),m=mockOpen(key);
+    if(!m){newMock(key);return}
+    var d=document.createElement('div');d.className='sheet';
+    d.innerHTML='<div class="pn"><h3>還有一份沒寫完的模擬考</h3><p>上次寫到第 '+(m.idx+1)+' / '+m.list.length+' 題，已作答 '+Object.keys(m.ans).length+' 題</p><button class="gbtn" id="mGo">繼續上次作答</button><button class="gbtn ghost" id="mNew">放棄，重新出題</button></div>';
+    d.onclick=function(e){if(e.target===d)d.remove()};document.body.appendChild(d);
+    byId('mGo').onclick=function(){d.remove();runMock(key)};
+    byId('mNew').onclick=function(){d.remove();newMock(key)};
+  };
   byId('bFind').onclick=function(){search('')};
   if(IS_ADMIN)byId('bAdmin').onclick=adminView;
   byId('bOut').onclick=function(){auth.signOut()};
@@ -332,12 +338,31 @@ function home(){
 function each(sel,f){Array.prototype.forEach.call(app.querySelectorAll(sel),f)}
 function byId(i){return document.getElementById(i)}
 function toast(m){var d=document.createElement('div');d.textContent=m;d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;z-index:30;font-size:15px;max-width:90vw';document.body.appendChild(d);setTimeout(function(){d.remove()},2200)}
+var MOCK_N={'保險法規':100,'保險實務':50};
+function mockSize(p){return MOCK_N[p]||50}
+function mockKey(){return isFin()?st.u:(st.tab[st.u]||parts()[0])}
+function mockOpen(key){var m=st.mk&&st.mk[key];return m&&m.list&&m.idx<m.list.length?m:null}
+function partKeys(p){return ALL.filter(function(x){var g=BANK[x.g];return g.u===st.u&&g.s===p}).map(function(x){return x.k})}
+function newMock(key){
+  var out=[];
+  if(isFin())parts().forEach(function(p){out=out.concat(shuffle(partKeys(p)).slice(0,50))});
+  else out=shuffle(partKeys(key)).slice(0,mockSize(key));
+  if(!st.mk)st.mk={};st.mk[key]={list:out,idx:0,ans:{}};save();runMock(key);
+}
+function runMock(key){
+  var m=st.mk[key];scrollY0=window.scrollY;list=m.list;idx=m.idx;picked=null;peek=false;
+  view={name:'quiz',title:'模擬考・'+key+' '+m.list.length+' 題',key:'mk',fresh:true,mock:key};quiz();window.scrollTo(0,0);
+}
 function start(ks,title,key,fresh){scrollY0=window.scrollY;list=ks;view={name:'quiz',title:title,key:key,fresh:fresh};idx=fresh?0:Math.min(st.pos[key]||0,ks.length-1);picked=null;peek=false;quiz();window.scrollTo(0,0)}
 function quiz(){
   if(!BANK)return;
   if(idx>=list.length)return finish();
-  var k=list[idx],f=find(k),g=f.g,q=f.q,id=q[0],ans=q[3],x=q[4],shown=picked!==null||peek||st.show;
+  var k=list[idx],f=find(k),g=f.g,q=f.q,id=q[0],ans=q[3],x=q[4];
+  var M=view.mock&&st.mk&&st.mk[view.mock];
+  if(M&&picked===null&&!peek&&M.ans[k])picked=M.ans[k];
+  var shown=picked!==null||peek||st.show;
   if(!view.fresh){st.pos[view.key]=idx;save()}
+  if(M&&M.idx!==idx){M.idx=idx;save()}
   var o=q[2].map(function(t,i){var cl='';if(shown){if(i+1===ans)cl='right';else if(picked===i+1)cl='wrong'}return '<button class="opt '+cl+'" data-o="'+(i+1)+'"><span class="n">'+(i+1)+'</span><span>'+esc(t)+'</span></button>'}).join('');
   var after='';
   if(shown){if(picked!==null)after='<div class="verdict '+(picked===ans?'ok':'no')+'">'+(picked===ans?'答對了！':'答錯囉，正確答案是 '+CIRC[ans-1])+'</div>';else if(peek)after='<div class="verdict ok">正確答案是 '+CIRC[ans-1]+'</div>';
@@ -348,7 +373,7 @@ function quiz(){
   '<div class="qid"><span>'+esc(g.s)+'・'+esc(g.c)+'・'+(/^\d+$/.test(id)?'第 '+id+' 題':esc(id))+'</span><button class="star '+(st.w[k]?'on':'')+'" id="bStar">'+(st.w[k]?'★ 在錯題本':'☆ 錯題')+'</button></div>'+
   stemHtml(q[1])+'<div class="ops'+(q[2].every(function(t){return t.length<=10})?' two':'')+'">'+o+'</div>'+after+'</div>'+
   '<div class="nav"><div class="in"><button id="bPrev"'+(idx?'':' disabled style="opacity:.4"')+'>‹ 上一題</button><button class="next" id="bNext">'+(idx===list.length-1?'完成':'下一題 ›')+'</button></div></div>';
-  each('[data-o]',function(b){b.onclick=function(){if(picked!==null||peek||st.show)return;picked=+b.getAttribute('data-o');var r=picked===ans?1:0;st.r[k]=r;if(!r)st.w[k]=1;save();quiz()}});
+  each('[data-o]',function(b){b.onclick=function(){if(picked!==null||peek||st.show)return;picked=+b.getAttribute('data-o');var r=picked===ans?1:0;st.r[k]=r;if(!r)st.w[k]=1;if(M)M.ans[k]=picked;save();quiz()}});
   byId('bMode').onclick=function(){st.show=!st.show;picked=null;peek=false;save();quiz();toast(st.show?'背題模式：直接顯示答案':'作答模式：自己選答案')};
   var pk=byId('bPeek');if(pk)pk.onclick=function(){peek=true;quiz()};
   byId('bStar').onclick=function(){if(st.w[k])delete st.w[k];else st.w[k]=1;save();quiz()};
@@ -357,20 +382,30 @@ function quiz(){
   byId('bNext').onclick=function(){idx++;picked=null;peek=false;quiz();window.scrollTo(0,0)};
   byId('bGrid').onclick=grid;
 }
-function stemHtml(t){var L=String(t).split('\n');var h='<p class="stem">'+esc(L[0])+'</p>';if(L.length>1)h+='<div class="subs">'+L.slice(1).map(function(x){return '<div>'+esc(x)+'</div>'}).join('')+'</div>';return h}
+function stemHtml(t){
+  t=String(t).replace(/([；;])\s*([B-E])(?=[\.．、]?[^\x00-\x7F])/g,'$1\n$2').replace(/([?？:：])\s*(A)(?=[\.．、]?[^\x00-\x7F\s])/,'$1\n$2');
+  var L=t.split('\n').filter(function(x){return x.trim()!==''}),head='',items=L;
+  if(!/^[A-E][\.．、]/.test(L[0]||'')){head=L[0];items=L.slice(1)}
+  else{var last=items[items.length-1],m=last.match(/^(.*[,，；;])\s*([^,，；;]*(何|應為|上述|以上|請|\?|？)[^,，；;]*)$/);if(m&&!/^[A-E][\.．、]?$/.test(m[1])){items=items.slice(0,-1).concat([m[1].replace(/[,，]$/,'')]);head=m[2]}}
+  var h=head?'<p class="stem">'+esc(head)+'</p>':'';
+  if(items.length)h+='<div class="subs">'+items.map(function(x){return '<div>'+esc(x)+'</div>'}).join('')+'</div>';
+  return h}
 function grid(){
-  var cells=list.map(function(k,i){return '<button class="cell '+(st.r[k]===1?'g':st.r[k]===0?'r':'')+(i===idx?' cur':'')+'" data-i="'+i+'">'+(i+1)+'</button>'}).join('');
+  var M=view.mock&&st.mk&&st.mk[view.mock];
+  var cells=list.map(function(k,i){var v=M?(M.ans[k]?(M.ans[k]===find(k).q[3]?1:0):-1):st.r[k];return '<button class="cell '+(v===1?'g':v===0?'r':'')+(i===idx?' cur':'')+'" data-i="'+i+'">'+(i+1)+'</button>'}).join('');
   var d=document.createElement('div');d.className='sheet';
   d.innerHTML='<div class="pn"><h3>答案卡</h3><p>綠色＝答對，紅色＝答錯，點題號直接跳過去</p><div class="grid">'+cells+'</div></div>';
   d.onclick=function(e){var b=e.target.closest('[data-i]');if(b){idx=+b.getAttribute('data-i');picked=null;peek=false;d.remove();quiz();window.scrollTo(0,0)}else if(e.target===d)d.remove()};
   document.body.appendChild(d);
 }
 function finish(){
-  var gcount=list.filter(function(k){return st.r[k]===1}).length;
+  var M=view.mock&&st.mk&&st.mk[view.mock],mk=view.mock;
+  var gcount=list.filter(function(k){return M?M.ans[k]===find(k).q[3]:st.r[k]===1}).length;
   if(!view.fresh){st.pos[view.key]=0;save()}
+  if(M){delete st.mk[mk];save()}
   app.innerHTML='<div class="bar"><div class="in"><button class="icon" id="bBack">‹ 首頁</button><div class="ttl">'+esc(view.title)+'</div></div></div><div class="wrap done"><b>'+gcount+' / '+list.length+'</b><p>這一回答對的題數（以最近一次作答計算）</p><div class="quick" style="grid-template-columns:1fr 1fr"><button class="qbtn" id="bAgain">從頭再練一次</button><button class="qbtn" id="bHome">回首頁</button></div></div>';
   byId('bBack').onclick=byId('bHome').onclick=function(){view={name:'home'};home()};
-  byId('bAgain').onclick=function(){idx=0;picked=null;peek=false;quiz()};
+  byId('bAgain').onclick=function(){if(mk){newMock(mk);return}idx=0;picked=null;peek=false;quiz()};
 }
 function search(term){
   view={name:'search'};
