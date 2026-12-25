@@ -142,6 +142,21 @@ var view={name:'home'}, list=[], idx=0, picked=null, peek=false, scrollY0=0, inf
 
 firebase.initializeApp(FB_CONFIG);
 var auth = firebase.auth(), db = firebase.firestore();
+var OFFLINE_DAYS = 3;
+try { db.enablePersistence({synchronizeTabs:true}).catch(function(){}); } catch(e) {}
+if ('serviceWorker' in navigator) { window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
+function netBar(){
+  var b=document.getElementById('netbar');
+  if(!b){b=document.createElement('div');b.id='netbar';b.style.cssText='position:fixed;left:0;right:0;top:0;z-index:40;background:#ffd23f;color:#2a2100;font-size:13px;font-weight:700;text-align:center;padding:4px 8px';document.body.appendChild(b)}
+  b.textContent='目前沒有網路：可以繼續刷題，作答紀錄會在連上網路後自動同步';
+  b.style.display=navigator.onLine?'none':'block';
+}
+window.addEventListener('online',netBar);window.addEventListener('offline',netBar);
+function wipeCache(){return db.terminate().then(function(){return db.clearPersistence()}).catch(function(){})}
+function signOutAll(){
+  try{localStorage.removeItem('qb-ok-'+EMAIL)}catch(e){}
+  Promise.resolve(auth.signOut()).then(wipeCache).catch(function(){}).then(function(){location.reload()});
+}
 var TS = firebase.firestore.Timestamp, FV = firebase.firestore.FieldValue;
 
 function gate(icon, title, msg, extra){
@@ -151,7 +166,7 @@ function loading(msg){app.innerHTML='<div class="gate"><div class="box"><div cla
 function lock(msg){
   BANK=null;
   gate('🔒','無法開啟題庫',msg,'<button class="gbtn ghost" id="bOut">換一個 Gmail 登入</button>');
-  byId('bOut').onclick=function(){auth.signOut()};
+  byId('bOut').onclick=function(){signOutAll()};
 }
 function fmtDate(d){return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()}
 function fmtTime(d){return fmtDate(d)+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
@@ -166,6 +181,7 @@ function loginView(){
     '<button class="gbtn" id="bLogin"><span class="g">G</span>用 Google 登入</button><p class="tiny" id="lErr"></p>');
   byId('bLogin').onclick=function(){
     var p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+    if(!navigator.onLine){byId('lErr').textContent='⚠️ 登入需要網路，請連上網路再按一次。';return}
     auth.signInWithPopup(p).catch(function(e){
       var m=e&&e.code==='auth/popup-blocked'?'⚠️ 登入視窗被擋住了，請再按一次。':e&&e.code==='auth/popup-closed-by-user'?'':'⚠️ 登入沒有成功，請再試一次。';
       byId('lErr').textContent=m;
@@ -182,6 +198,7 @@ function memberProblem(d){
 }
 
 auth.onAuthStateChanged(function(u){
+  netBar();
   if(unsubMe){unsubMe();unsubMe=null}
   if(!u){BANK=null;loginView();return}
   EMAIL=(u.email||'').toLowerCase();SKEY='qb-st-'+EMAIL;
@@ -192,8 +209,10 @@ auth.onAuthStateChanged(function(u){
     return IS_ADMIN?null:meRef.get();
   }).then(function(d){
     if(!IS_ADMIN){
-      var why=memberProblem(d);
-      if(why){lock(why);return}
+      var why=memberProblem(d),fromCache=d&&d.metadata&&d.metadata.fromCache;
+      if(why){lock(why);if(!fromCache)wipeCache();return}
+      if(!fromCache)lsSet('qb-ok-'+EMAIL,String(Date.now()));
+      else if(Date.now()-(+lsGet('qb-ok-'+EMAIL)||0)>OFFLINE_DAYS*864e5){lock('你已經超過 '+OFFLINE_DAYS+' 天沒有連上網路。\n請連上網路後重新整理，確認使用權限後就能繼續刷題。');return}
       var m=d.data();info={name:m.name||'',exp:fmtDate(m.expires.toDate())};
       meRef.update({lastSeen:FV.serverTimestamp(),lastDevice:devName(),loginCount:FV.increment(1)}).catch(function(){});
       unsubMe=meRef.onSnapshot(function(s){var w=memberProblem(s);if(w)lock(w)},function(){});
@@ -209,13 +228,13 @@ auth.onAuthStateChanged(function(u){
       try{if(r[1]&&r[1].exists)remote=JSON.parse(r[1].data().st)}catch(e){}
       var best=(remote&&(!local||(remote._t||0)>=(local._t||0)))?remote:local;
       if(best)for(var x in best)st[x]=best[x];
-      if(!BANK.length){if(IS_ADMIN){adminView();return}lock('題庫還沒準備好，請稍後再試。');return}
+      if(!BANK.length){if(IS_ADMIN){adminView();return}lock(navigator.onLine?'題庫還沒準備好，請稍後再試。':'第一次使用需要連上網路下載題庫，請連上網路後重新整理。');return}
       if(SUBJ.indexOf(st.u)<0)st.u=SUBJ[0];
       if(location.hash==='#admin'&&IS_ADMIN)adminView();else home();
     });
   }).catch(function(e){
     if(e&&e.code==='permission-denied')lock('這個 Gmail（'+EMAIL+'）沒有使用權限。\n請把這個 Gmail 告訴發送人開通。');
-    else lock('網路連線不穩，請重新整理再試一次。');
+    else lock(navigator.onLine?'網路連線不穩，請重新整理再試一次。':'目前沒有網路。\n第一次登入、或超過 '+OFFLINE_DAYS+' 天沒連網時，需要連上網路才能打開。');
   });
 });
 
@@ -235,7 +254,7 @@ function adminView(){
   '<label class="gbtn ghost file">匯入題庫檔（bank.json）<input type="file" id="iBank" accept=".json,application/json"></label><p class="tiny" id="bMsg"></p>'+
   '<button class="gbtn ghost" id="bOut2">登出</button></div>';
   byId('bBack').onclick=function(){if(!BANK||!BANK.length){toast('請先匯入題庫，再重新整理');return}view={name:'home'};home()};
-  byId('bOut2').onclick=function(){auth.signOut()};
+  byId('bOut2').onclick=function(){signOutAll()};
   byId('fAdd').onsubmit=function(e){
     e.preventDefault();
     var name=byId('iName').value.trim(),mail=byId('iMail').value.trim().toLowerCase();
@@ -332,7 +351,7 @@ function home(){
   };
   byId('bFind').onclick=function(){search('')};
   if(IS_ADMIN)byId('bAdmin').onclick=adminView;
-  byId('bOut').onclick=function(){auth.signOut()};
+  byId('bOut').onclick=function(){signOutAll()};
   window.scrollTo(0,scrollY0);
 }
 function each(sel,f){Array.prototype.forEach.call(app.querySelectorAll(sel),f)}
