@@ -106,6 +106,7 @@ mark{background:var(--hi);color:#2a2100;border-radius:3px}
 .ma{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
 .ma button{min-height:40px;border-radius:10px;background:var(--card);font-size:13px;font-weight:700;border:1px solid var(--line)}
 .ma button.red{color:var(--bad)}
+.bar{top:var(--nb,0px)!important}body{padding-top:var(--nb,0px)}
 </style>
 </head>
 <body>
@@ -147,9 +148,10 @@ try { db.enablePersistence({synchronizeTabs:true}).catch(function(){}); } catch(
 if ('serviceWorker' in navigator) { window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
 function netBar(){
   var b=document.getElementById('netbar');
-  if(!b){b=document.createElement('div');b.id='netbar';b.style.cssText='position:fixed;left:0;right:0;top:0;z-index:40;background:#ffd23f;color:#2a2100;font-size:13px;font-weight:700;text-align:center;padding:4px 8px';document.body.appendChild(b)}
-  b.textContent='目前沒有網路：可以繼續刷題，作答紀錄會在連上網路後自動同步';
+  if(!b){b=document.createElement('div');b.id='netbar';b.style.cssText='position:fixed;left:0;right:0;top:0;z-index:40;background:#ffd23f;color:#2a2100;font-size:12px;font-weight:700;text-align:center;line-height:1.4;padding:calc(env(safe-area-inset-top) + 3px) 8px 3px';document.body.appendChild(b)}
+  b.textContent='離線中・作答會在連上網路後自動同步';
   b.style.display=navigator.onLine?'none':'block';
+  document.documentElement.style.setProperty('--nb',(navigator.onLine?0:b.offsetHeight)+'px');
 }
 window.addEventListener('online',netBar);window.addEventListener('offline',netBar);
 function wipeCache(){return db.terminate().then(function(){return db.clearPersistence()}).catch(function(){})}
