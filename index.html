@@ -157,6 +157,7 @@ window.addEventListener('online',netBar);window.addEventListener('offline',netBa
 function wipeCache(){return db.terminate().then(function(){return db.clearPersistence()}).catch(function(){})}
 function signOutAll(){
   try{localStorage.removeItem('qb-ok-'+EMAIL)}catch(e){}
+  try{google.accounts.id.disableAutoSelect()}catch(e){}
   Promise.resolve(auth.signOut()).then(wipeCache).catch(function(){}).then(function(){location.reload()});
 }
 var TS = firebase.firestore.Timestamp, FV = firebase.firestore.FieldValue;
@@ -178,17 +179,37 @@ function devName(){
   return d+'・'+b;
 }
 
+var GCID='830498409654-6dd23iahatn4pjji1r0u1u8kjoiaudmm.apps.googleusercontent.com';
+function loadGis(cb){
+  if(window.google&&google.accounts&&google.accounts.id){cb();return}
+  var s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
+  s.onload=function(){cb()};s.onerror=function(){cb(true)};document.head.appendChild(s);
+}
+function popupLogin(){
+  if(!navigator.onLine){byId('lErr').textContent='⚠️ 登入需要網路，請連上網路再按一次。';return}
+  var p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+  auth.signInWithPopup(p).catch(function(e){
+    var m=e&&e.code==='auth/popup-blocked'?'⚠️ 登入視窗被擋住了，請再按一次。':e&&e.code==='auth/popup-closed-by-user'?'':'⚠️ 登入沒有成功，請再試一次。';
+    byId('lErr').textContent=m;
+  });
+}
 function loginView(){
   gate('📘','考古題刷題本','請用已開通的 Gmail 登入。\n第一次登入後，之後打開就會自動登入。',
-    '<button class="gbtn" id="bLogin"><span class="g">G</span>用 Google 登入</button><p class="tiny" id="lErr"></p>');
-  byId('bLogin').onclick=function(){
-    var p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
-    if(!navigator.onLine){byId('lErr').textContent='⚠️ 登入需要網路，請連上網路再按一次。';return}
-    auth.signInWithPopup(p).catch(function(e){
-      var m=e&&e.code==='auth/popup-blocked'?'⚠️ 登入視窗被擋住了，請再按一次。':e&&e.code==='auth/popup-closed-by-user'?'':'⚠️ 登入沒有成功，請再試一次。';
-      byId('lErr').textContent=m;
-    });
-  };
+    '<div id="gsiBox" style="display:flex;justify-content:center;margin-top:18px;min-height:46px"><div class="spin" style="width:24px;height:24px;border-width:3px;margin:10px auto"></div></div>'+
+    '<p class="tiny" id="lErr"></p><button class="gbtn ghost" id="bAlt" style="min-height:40px;font-size:14px;margin-top:6px">登入有問題？改用另一種方式</button>');
+  byId('bAlt').onclick=popupLogin;
+  if(!navigator.onLine){byId('gsiBox').innerHTML='';byId('lErr').textContent='⚠️ 第一次登入需要網路，請連上網路後重新整理。';return}
+  loadGis(function(err){
+    var box=byId('gsiBox');if(!box)return;
+    if(err||!window.google||!google.accounts){box.innerHTML='<button class="gbtn" id="bLogin"><span class="g">G</span>用 Google 登入</button>';byId('bLogin').onclick=popupLogin;return}
+    google.accounts.id.initialize({client_id:GCID,ux_mode:'popup',auto_select:false,itp_support:true,cancel_on_tap_outside:true,
+      callback:function(r){
+        byId('lErr').textContent='登入中…';
+        auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.credential)).catch(function(){byId('lErr').textContent='⚠️ 登入沒有成功，請再試一次，或按下方「改用另一種方式」。'});
+      }});
+    box.innerHTML='';
+    google.accounts.id.renderButton(box,{theme:'filled_black',size:'large',shape:'pill',text:'signin_with',locale:'zh-TW',width:280});
+  });
 }
 
 function memberProblem(d){
